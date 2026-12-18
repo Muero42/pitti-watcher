@@ -713,6 +713,8 @@ async function runStatementBatches(env, lane, phase, context, statements, size =
   return results;
 }
 
+// Both latest-frame reads pin frames first so SQLite walks captured_at backwards
+// and probes run IDs only until it finds a completed success.
 async function processTrendingFrameRun(env, at, runId) {
   const context = { run_id: runId };
   const limit = clampInt(env.TREND_LIMIT, 20, 1000, 200);
@@ -725,7 +727,7 @@ async function processTrendingFrameRun(env, at, runId) {
   const previousFrameResult = await runPhase(env, 'market', 'state.load', context, () => env.DB.prepare(`
     SELECT f.captured_at,f.run_id,f.player_count,f.frame_json,f.signal_state_json
     FROM trending_snapshot_frames f
-    JOIN watcher_runs r ON r.id=f.run_id
+    CROSS JOIN watcher_runs r ON r.id=f.run_id
     WHERE r.ok=1 AND r.finished_at IS NOT NULL
     ORDER BY f.captured_at DESC LIMIT 1
   `).all());
@@ -773,7 +775,7 @@ async function latestMarketFrameRows(env, limit = 50) {
   const frame = parseTrendingFrame(await env.DB.prepare(`
     SELECT f.captured_at,f.run_id,f.player_count,f.frame_json,f.signal_state_json
     FROM trending_snapshot_frames f
-    JOIN watcher_runs r ON r.id=f.run_id
+    CROSS JOIN watcher_runs r ON r.id=f.run_id
     WHERE r.ok=1 AND r.finished_at IS NOT NULL
     ORDER BY f.captured_at DESC LIMIT 1
   `).first());
